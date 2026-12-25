@@ -104,6 +104,11 @@ export const CurrencyDropdown: React.FC<CurrencyDropdownProps> = ({
     }
   }, [focusedIndex]);
 
+  const activeOptionId =
+    focusedIndex >= 0 && focusedIndex < filteredCurrencies.length
+      ? `${id}-option-${filteredCurrencies[focusedIndex].code}`
+      : undefined;
+
   return (
     <div className="relative flex-1" ref={dropdownRef}>
       <label id={`${id}-label`} className="block text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-400 mb-1.5">
@@ -167,7 +172,8 @@ export const CurrencyDropdown: React.FC<CurrencyDropdownProps> = ({
                   setFocusedIndex(0);
                 }}
                 onKeyDown={handleKeyDown}
-                placeholder="Search currency code or country..."
+                aria-activedescendant={activeOptionId}
+                placeholder="Search currency code or name..."
                 className="w-full pl-9 pr-4 py-2 text-sm bg-white dark:bg-slate-900/90 text-slate-900 dark:text-slate-100 rounded-lg border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-slate-400"
               />
             </div>
@@ -193,6 +199,7 @@ export const CurrencyDropdown: React.FC<CurrencyDropdownProps> = ({
                 return (
                   <li
                     key={curr.code}
+                    id={`${id}-option-${curr.code}`}
                     role="option"
                     aria-selected={isSelected}
                     onClick={() => {
