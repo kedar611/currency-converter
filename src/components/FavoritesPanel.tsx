@@ -4,6 +4,7 @@ import { getFlagUrl } from '../services/flagMapping';
 import { Star, ArrowUpRight } from 'lucide-react';
 
 interface FavoritesPanelProps {
+  baseCurrency: string;
   favorites: string[];
   rates: Record<string, number>;
   currencies: Currency[];
@@ -12,6 +13,7 @@ interface FavoritesPanelProps {
 }
 
 export const FavoritesPanel: React.FC<FavoritesPanelProps> = ({
+  baseCurrency,
   favorites,
   rates,
   currencies,
@@ -24,7 +26,7 @@ export const FavoritesPanel: React.FC<FavoritesPanelProps> = ({
       name: code,
       countryCode: code.slice(0, 2).toLowerCase(),
     };
-    const rate = rates[code] || 1.0;
+    const rate = code === baseCurrency ? 1.0 : rates[code];
     return { ...meta, rate };
   });
 
@@ -37,7 +39,9 @@ export const FavoritesPanel: React.FC<FavoritesPanelProps> = ({
           </div>
           <div>
             <h3 className="text-lg font-bold text-slate-900 dark:text-white">Pinned Favorites</h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Quick access to preferred currencies</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Rates relative to 1 {baseCurrency}
+            </p>
           </div>
         </div>
         <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
@@ -65,27 +69,34 @@ export const FavoritesPanel: React.FC<FavoritesPanelProps> = ({
                   src={getFlagUrl(item.countryCode)}
                   alt={`${item.code} flag`}
                   className="w-7 h-5 rounded object-cover shadow-xs border border-slate-200/50 dark:border-slate-700 flex-shrink-0"
+                  onError={(e) => {
+                    (e.target as HTMLImageElement).src = 'https://flagcdn.com/w40/un.png';
+                  }}
                 />
                 <div className="min-w-0">
                   <span className="font-bold text-slate-900 dark:text-white text-sm block">
                     {item.code}
                   </span>
                   <span className="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400">
-                    {item.rate.toFixed(4)}
+                    {item.rate !== undefined ? item.rate.toFixed(4) : 'N/A'}
                   </span>
                 </div>
               </div>
 
               <div className="flex items-center gap-1">
                 <button
+                  type="button"
                   onClick={() => onSelectCurrency(item.code)}
+                  aria-label={`Set ${item.code} as target currency`}
                   title={`Set ${item.code} as target currency`}
                   className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
                 >
                   <ArrowUpRight className="w-4 h-4" />
                 </button>
                 <button
+                  type="button"
                   onClick={() => onToggleFavorite(item.code)}
+                  aria-label={`Unpin ${item.code} from favorites`}
                   title="Unpin favorite"
                   className="p-1.5 rounded-lg text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-colors"
                 >

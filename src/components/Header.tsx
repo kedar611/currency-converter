@@ -7,6 +7,14 @@ export const Header: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
   const { user, isAuthenticated, logout, openAuthModal } = useAuth();
 
+  const initials = user?.name
+    ? user.name
+        .split(/\s+/)
+        .map((part) => part[0]?.toUpperCase() || '')
+        .slice(0, 2)
+        .join('')
+    : 'CF';
+
   return (
     <header className="sticky top-0 z-40 w-full bg-white/70 dark:bg-slate-900/70 backdrop-blur-xl border-b border-slate-200/60 dark:border-slate-800/60 transition-colors">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
@@ -32,8 +40,9 @@ export const Header: React.FC = () => {
         <div className="flex items-center gap-3">
           {/* Theme Toggle */}
           <button
+            type="button"
             onClick={toggleTheme}
-            aria-label="Toggle theme"
+            aria-label={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
             title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
             className="p-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-all duration-200 shadow-xs"
           >
@@ -44,27 +53,30 @@ export const Header: React.FC = () => {
             )}
           </button>
 
-          {/* User Auth Section */}
+          {/* User Profile Section */}
           {isAuthenticated && user ? (
             <div className="flex items-center gap-3 pl-2 border-l border-slate-200 dark:border-slate-700">
               <div className="flex items-center gap-2.5">
-                <img
-                  src={user.avatarUrl}
-                  alt={user.name}
-                  className="w-9 h-9 rounded-full object-cover border-2 border-indigo-500 shadow-xs"
-                />
+                <div
+                  aria-hidden="true"
+                  className="w-9 h-9 rounded-full bg-indigo-600 text-white font-bold text-xs flex items-center justify-center border-2 border-indigo-400 shadow-xs"
+                >
+                  {initials}
+                </div>
                 <div className="hidden md:block">
                   <span className="text-sm font-bold text-slate-900 dark:text-white block leading-none">
                     {user.name}
                   </span>
                   <span className="text-[10px] font-semibold text-emerald-500 flex items-center gap-1 mt-0.5">
-                    <ShieldCheck className="w-3 h-3" /> Manus Verified
+                    <ShieldCheck className="w-3 h-3" /> Local Profile
                   </span>
                 </div>
               </div>
 
               <button
+                type="button"
                 onClick={logout}
+                aria-label="Sign out"
                 title="Sign out"
                 className="p-2 rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
               >
@@ -73,11 +85,12 @@ export const Header: React.FC = () => {
             </div>
           ) : (
             <button
+              type="button"
               onClick={openAuthModal}
               className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md shadow-indigo-600/20 transition-all active:scale-95"
             >
               <User className="w-4 h-4" />
-              <span>Sign In</span>
+              <span>Profile</span>
             </button>
           )}
         </div>

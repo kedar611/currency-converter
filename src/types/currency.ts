@@ -15,16 +15,25 @@ export interface ConversionRecord {
   timestamp: number;
 }
 
+export type RateSource = 'live' | 'cache' | 'fallback';
+
 export interface ExchangeRatesData {
   base: string;
   date: string;
   rates: Record<string, number>;
   cachedAt: number;
+  source?: RateSource;
 }
 
 export interface HistoricalRate {
   date: string;
   rate: number;
+}
+
+export interface HistoricalRatesResult {
+  points: HistoricalRate[];
+  isFallback: boolean;
+  error?: string;
 }
 
 export interface FavoriteCurrency {
@@ -37,5 +46,5 @@ export interface UserProfile {
   name: string;
   email: string;
   avatarUrl: string;
-  provider: 'manus' | 'guest';
+  provider: 'demo' | 'guest';
 }

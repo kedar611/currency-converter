@@ -12,7 +12,7 @@ interface PopularRatesProps {
   onSelectCurrencyPair: (from: string, to: string) => void;
 }
 
-const POPULAR_CODES = ['USD', 'EUR', 'GBP', 'INR', 'JPY', 'AED', 'AUD', 'CAD'];
+const POPULAR_CODES = ['USD', 'EUR', 'GBP', 'INR', 'JPY', 'CHF', 'AUD', 'CAD'];
 
 export const PopularRates: React.FC<PopularRatesProps> = ({
   baseCurrency,
@@ -28,7 +28,7 @@ export const PopularRates: React.FC<PopularRatesProps> = ({
       name: code,
       countryCode: code.slice(0, 2).toLowerCase(),
     };
-    const rate = rates[code] || 1.0;
+    const rate = code === baseCurrency ? 1.0 : rates[code];
     return { ...meta, rate };
   });
 
@@ -77,7 +77,9 @@ export const PopularRates: React.FC<PopularRatesProps> = ({
                 </div>
 
                 <button
+                  type="button"
                   onClick={() => onToggleFavorite(item.code)}
+                  aria-label={isFav ? `Remove ${item.code} from favorites` : `Pin ${item.code} to favorites`}
                   title={isFav ? 'Remove from favorites' : 'Pin to favorites'}
                   className={`p-1.5 rounded-lg transition-colors ${
                     isFav
@@ -91,16 +93,19 @@ export const PopularRates: React.FC<PopularRatesProps> = ({
 
               <div className="flex items-baseline justify-between mt-2 pt-2 border-t border-slate-200/40 dark:border-slate-700/40">
                 <div className="font-mono text-base font-extrabold text-slate-900 dark:text-white">
-                  {item.rate.toLocaleString(undefined, {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 4,
-                  })}
+                  {item.rate !== undefined
+                    ? item.rate.toLocaleString(undefined, {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 4,
+                      })
+                    : 'N/A'}
                 </div>
 
-                {!isBase && (
+                {!isBase && item.rate !== undefined && (
                   <button
+                    type="button"
                     onClick={() => onSelectCurrencyPair(baseCurrency, item.code)}
-                    className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity"
+                    className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-opacity"
                   >
                     <span>Convert</span>
                     <ArrowRight className="w-3 h-3" />

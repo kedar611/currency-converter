@@ -4,7 +4,7 @@ import type { UserProfile } from '../types/currency';
 interface AuthContextType {
   user: UserProfile | null;
   isAuthenticated: boolean;
-  loginWithManus: () => Promise<void>;
+  loginDemo: (name?: string) => void;
   logout: () => void;
   openAuthModal: () => void;
   closeAuthModal: () => void;
@@ -35,19 +35,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [user]);
 
-  const loginWithManus = async () => {
-    // Simulated Manus OAuth authentication delay
-    await new Promise((resolve) => setTimeout(resolve, 800));
-
-    const mockUser: UserProfile = {
-      id: 'usr_manus_' + Math.random().toString(36).substring(2, 9),
-      name: 'Alex Vance',
-      email: 'alex.vance@example.com',
-      avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80',
-      provider: 'manus',
+  const loginDemo = (displayName = 'Guest Trader') => {
+    const cleanName = displayName.trim() || 'Guest Trader';
+    const profile: UserProfile = {
+      id: 'usr_local_' + Math.random().toString(36).substring(2, 9),
+      name: cleanName,
+      email: `${cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '.')}@local.currencyfx`,
+      avatarUrl: '',
+      provider: 'demo',
     };
 
-    setUser(mockUser);
+    setUser(profile);
     setIsAuthModalOpen(false);
   };
 
@@ -60,7 +58,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         user,
         isAuthenticated: !!user,
-        loginWithManus,
+        loginDemo,
         logout,
         openAuthModal: () => setIsAuthModalOpen(true),
         closeAuthModal: () => setIsAuthModalOpen(false),

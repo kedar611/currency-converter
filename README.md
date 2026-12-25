@@ -1,32 +1,22 @@
-# React + TypeScript + Vite
+# CurrencyFX — Real-Time Currency Converter & Analytics
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A responsive currency converter, historical exchange rate dashboard, and favorites tracker built with React, TypeScript, Tailwind CSS, Recharts, and the [Frankfurter API](https://www.frankfurter.app/).
 
-Currently, two official plugins are available:
+## Features
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Live Currency Conversion**: Instant conversion with quick-amount presets, inverse rate display, input sanitization, and one-click copy.
+- **Historical Exchange Rate Trends**: Interactive 7-day, 30-day, and 90-day area charts with current, change %, average, high, and low stats.
+- **Popular Rates & Pinned Favorites**: Live grid of major currencies synced with a single rate source of truth.
+- **Conversion History**: Automatic & manual history tracking with one-click **Repeat** (restoring currencies and amount).
+- **24-Hour Local Caching & Offline Fallback**: Caches latest rates (24h) and historical series (6h) in `localStorage` with clear live/cached/offline indicators.
+- **Dark & Light Mode**: Persistent theme toggle with keyboard-accessible dropdowns and dialogs.
 
-## React Compiler
+## Scripts
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```sh
+npm ci
+npm run dev      # Start Vite dev server
+npm test         # Run Vitest unit tests
+npm run lint     # Run oxlint
+npm run build    # Type-check and build production bundle
 ```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.

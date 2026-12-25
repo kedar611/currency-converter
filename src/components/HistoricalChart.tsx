@@ -1,30 +1,52 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip } from 'recharts';
 import { frankfurterApi } from '../services/frankfurterApi';
 import type { HistoricalRate } from '../types/currency';
-import { TrendingUp, TrendingDown, Loader2 } from 'lucide-react';
+import { TrendingUp, TrendingDown, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
 
 interface HistoricalChartProps {
   fromCurrency: string;
   toCurrency: string;
 }
 
+const RANGES: Array<{ days: 7 | 30 | 90; label: string }> = [
+  { days: 7, label: '7D' },
+  { days: 30, label: '30D' },
+  { days: 90, label: '90D' },
+];
+
 export const HistoricalChart: React.FC<HistoricalChartProps> = ({ fromCurrency, toCurrency }) => {
-  const [days, setDays] = useState<7 | 30>(30);
+  const [days, setDays] = useState<7 | 30 | 90>(30);
   const [data, setData] = useState<HistoricalRate[]>([]);
+  const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [retryCount, setRetryCount] = useState(0);
+
+  const triggerRetry = useCallback(() => {
+    setRetryCount((c) => c + 1);
+  }, []);
 
   useEffect(() => {
+    const controller = new AbortController();
     let isMounted = true;
+
     const fetchHistory = async () => {
       setLoading(true);
+      setError(null);
       try {
-        const rates = await frankfurterApi.getHistoricalRates(fromCurrency, toCurrency, days);
-        if (isMounted) {
-          setData(rates);
-        }
+        const result = await frankfurterApi.getHistoricalRates(
+          fromCurrency,
+          toCurrency,
+          days,
+          controller.signal
+        );
+        if (!isMounted) return;
+        setData(result.points);
+        setError(result.error ?? null);
       } catch (err) {
-        console.error(err);
+        if ((err as Error).name === 'AbortError' || !isMounted) return;
+        setData([]);
+        setError('Unable to load historical rates right now.');
       } finally {
         if (isMounted) setLoading(false);
       }
@@ -33,12 +55,16 @@ export const HistoricalChart: React.FC<HistoricalChartProps> = ({ fromCurrency, 
     fetchHistory();
     return () => {
       isMounted = false;
+      controller.abort();
     };
-  }, [fromCurrency, toCurrency, days]);
+  }, [fromCurrency, toCurrency, days, retryCount]);
 
   const ratesList = data.map((d) => d.rate);
   const minRate = ratesList.length ? Math.min(...ratesList) : 0;
   const maxRate = ratesList.length ? Math.max(...ratesList) : 0;
+  const avgRate = ratesList.length
+    ? ratesList.reduce((sum, val) => sum + val, 0) / ratesList.length
+    : 0;
 
   const firstRate = ratesList[0] || 0;
   const lastRate = ratesList[ratesList.length - 1] || 0;
@@ -63,35 +89,29 @@ export const HistoricalChart: React.FC<HistoricalChartProps> = ({ fromCurrency, 
 
         {/* Range Selector */}
         <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200/60 dark:border-slate-700/60">
-          <button
-            onClick={() => setDays(7)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-              days === 7
-                ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-white shadow-sm'
-                : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            7 Days
-          </button>
-          <button
-            onClick={() => setDays(30)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-              days === 30
-                ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-white shadow-sm'
-                : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            30 Days
-          </button>
+          {RANGES.map((range) => (
+            <button
+              key={range.days}
+              type="button"
+              onClick={() => setDays(range.days)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                days === range.days
+                  ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-white shadow-sm'
+                  : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              {range.label}
+            </button>
+          ))}
         </div>
       </div>
 
       {/* Stats Summary Bar */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-6">
         <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/50 dark:border-slate-700/50">
           <span className="block text-[11px] font-semibold text-slate-400 uppercase">Current</span>
           <span className="text-base font-extrabold text-slate-900 dark:text-white font-mono mt-0.5 block">
-            {lastRate.toFixed(4)}
+            {ratesList.length ? lastRate.toFixed(4) : '—'}
           </span>
         </div>
 
@@ -99,28 +119,39 @@ export const HistoricalChart: React.FC<HistoricalChartProps> = ({ fromCurrency, 
           <span className="block text-[11px] font-semibold text-slate-400 uppercase">Change</span>
           <div
             className={`flex items-center gap-1 text-sm font-extrabold mt-0.5 ${
-              isPositive ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+              !ratesList.length
+                ? 'text-slate-400'
+                : isPositive
+                ? 'text-emerald-600 dark:text-emerald-400'
+                : 'text-rose-600 dark:text-rose-400'
             }`}
           >
-            {isPositive ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
+            {ratesList.length > 0 &&
+              (isPositive ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />)}
             <span>
-              {isPositive ? '+' : ''}
-              {percentChange.toFixed(2)}%
+              {ratesList.length ? `${isPositive ? '+' : ''}${percentChange.toFixed(2)}%` : '—'}
             </span>
           </div>
         </div>
 
         <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/50 dark:border-slate-700/50">
-          <span className="block text-[11px] font-semibold text-slate-400 uppercase">Highest</span>
+          <span className="block text-[11px] font-semibold text-slate-400 uppercase">Average</span>
           <span className="text-base font-extrabold text-slate-900 dark:text-white font-mono mt-0.5 block">
-            {maxRate.toFixed(4)}
+            {ratesList.length ? avgRate.toFixed(4) : '—'}
           </span>
         </div>
 
         <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/50 dark:border-slate-700/50">
+          <span className="block text-[11px] font-semibold text-slate-400 uppercase">Highest</span>
+          <span className="text-base font-extrabold text-slate-900 dark:text-white font-mono mt-0.5 block">
+            {ratesList.length ? maxRate.toFixed(4) : '—'}
+          </span>
+        </div>
+
+        <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/50 dark:border-slate-700/50 col-span-2 sm:col-span-1">
           <span className="block text-[11px] font-semibold text-slate-400 uppercase">Lowest</span>
           <span className="text-base font-extrabold text-slate-900 dark:text-white font-mono mt-0.5 block">
-            {minRate.toFixed(4)}
+            {ratesList.length ? minRate.toFixed(4) : '—'}
           </span>
         </div>
       </div>
@@ -131,6 +162,21 @@ export const HistoricalChart: React.FC<HistoricalChartProps> = ({ fromCurrency, 
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-50/50 dark:bg-slate-800/30 backdrop-blur-xs rounded-2xl">
             <Loader2 className="w-8 h-8 text-indigo-500 animate-spin mb-2" />
             <span className="text-xs text-slate-500">Fetching trend data...</span>
+          </div>
+        ) : error || data.length === 0 ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-50/60 dark:bg-slate-800/30 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 px-4 text-center">
+            <AlertCircle className="w-8 h-8 text-amber-500 mb-2" />
+            <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+              {error || 'No historical rate data available for this pair.'}
+            </p>
+            <button
+              type="button"
+              onClick={triggerRetry}
+              className="mt-3 flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Retry</span>
+            </button>
           </div>
         ) : (
           <ResponsiveContainer width="100%" height="100%">

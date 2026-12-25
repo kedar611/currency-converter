@@ -1,20 +1,24 @@
-import type { Currency, ExchangeRatesData, HistoricalRate } from '../types/currency';
+import type {
+  Currency,
+  ExchangeRatesData,
+  HistoricalRate,
+  HistoricalRatesResult,
+} from '../types/currency';
 import { CURRENCY_META, getCurrencyCountryCode } from './flagMapping';
 import { cacheService } from './cacheService';
 
 const BASE_URL = 'https://api.frankfurter.app';
 
-// Fallback rates if API is unavailable
-const FALLBACK_RATES_USD: Record<string, number> = {
+// Fallback rates relative to USD when the API and cache are both unavailable
+export const FALLBACK_RATES_USD: Record<string, number> = {
   USD: 1.0,
   EUR: 0.92,
   GBP: 0.78,
   INR: 83.5,
   JPY: 154.2,
-  AED: 3.67,
   AUD: 1.52,
   CAD: 1.37,
-  CHF: 0.90,
+  CHF: 0.9,
   CNY: 7.25,
   NZD: 1.66,
   BRL: 5.45,
@@ -28,37 +32,64 @@ const FALLBACK_RATES_USD: Record<string, number> = {
   ZAR: 18.4,
 };
 
+/** Strip invalid characters and prevent negative numbers in amount inputs. */
+export function sanitizeAmountInput(raw: string): string {
+  if (raw === '') return '';
+  const cleaned = raw.replace(/[^0-9.]/g, '');
+  const parts = cleaned.split('.');
+  if (parts.length <= 2) return cleaned;
+  return `${parts[0]}.${parts.slice(1).join('')}`;
+}
+
+/** Safely compute converted amount; returns null when rate is unavailable. */
+export function computeConversion(amount: number, rate: number | undefined): number | null {
+  if (rate === undefined || !Number.isFinite(rate) || rate <= 0) return null;
+  if (!Number.isFinite(amount) || amount < 0) return 0;
+  return amount * rate;
+}
+
 export const frankfurterApi = {
-  async getCurrencies(): Promise<Currency[]> {
+  async getCurrencies(signal?: AbortSignal): Promise<Currency[]> {
     try {
-      const res = await fetch(`${BASE_URL}/currencies`);
+      const res = await fetch(`${BASE_URL}/currencies`, { signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data: Record<string, string> = await res.json();
 
-      return Object.entries(data).map(([code, name]) => {
-        const meta = CURRENCY_META[code];
-        return {
-          code,
-          name: meta?.name || name,
-          countryCode: getCurrencyCountryCode(code),
-          symbol: meta?.symbol,
-        };
-      });
+      return Object.entries(data)
+        .map(([code, name]) => {
+          const meta = CURRENCY_META[code];
+          return {
+            code,
+            name: meta?.name || name,
+            countryCode: getCurrencyCountryCode(code),
+            symbol: meta?.symbol,
+          };
+        })
+        .sort((a, b) => a.code.localeCompare(b.code));
     } catch (err) {
+      if ((err as Error).name === 'AbortError') throw err;
       console.warn('Using fallback currency list:', err);
-      return Object.entries(CURRENCY_META).map(([code, meta]) => ({
-        code,
-        name: meta.name,
-        countryCode: meta.countryCode,
-        symbol: meta.symbol,
-      }));
+      return Object.keys(FALLBACK_RATES_USD)
+        .map((code) => {
+          const meta = CURRENCY_META[code];
+          return {
+            code,
+            name: meta?.name || code,
+            countryCode: meta?.countryCode || getCurrencyCountryCode(code),
+            symbol: meta?.symbol,
+          };
+        })
+        .sort((a, b) => a.code.localeCompare(b.code));
     }
   },
 
-  async getLatestRates(baseCurrency: string, forceRefresh = false): Promise<ExchangeRatesData> {
+  async getLatestRates(
+    baseCurrency: string,
+    forceRefresh = false,
+    signal?: AbortSignal
+  ): Promise<ExchangeRatesData> {
     const base = baseCurrency.toUpperCase();
 
-    // 1. Try local 24-hour cache if not force refreshing
     if (!forceRefresh) {
       const cached = cacheService.getRates(base);
       if (cached) {
@@ -66,18 +97,15 @@ export const frankfurterApi = {
       }
     }
 
-    // 2. Fetch from Frankfurter API
     try {
-      const res = await fetch(`${BASE_URL}/latest?from=${base}`);
+      const res = await fetch(`${BASE_URL}/latest?from=${base}`, { signal });
       if (!res.ok) throw new Error(`HTTP error ${res.status}`);
       const data = await res.json();
-
-      const savedData = cacheService.setRates(base, data.rates, data.date);
-      return savedData;
+      return cacheService.setRates(base, data.rates, data.date);
     } catch (err) {
-      console.warn(`Failed to fetch rates for ${base}, attempting calculation or fallback:`, err);
+      if ((err as Error).name === 'AbortError') throw err;
+      console.warn(`Failed to fetch rates for ${base}, attempting cross-rate or fallback:`, err);
 
-      // Check if we have any cached rates we can cross-calculate from
       const anyCache = cacheService.getAnyCachedRates();
       if (anyCache && anyCache.rates[base]) {
         const baseRateInCache = anyCache.rates[base];
@@ -92,10 +120,10 @@ export const frankfurterApi = {
           date: anyCache.date,
           rates: convertedRates,
           cachedAt: anyCache.cachedAt,
+          source: 'cache',
         };
       }
 
-      // Fallback relative to USD
       const usdBaseRate = FALLBACK_RATES_USD[base] || 1.0;
       const calculatedRates: Record<string, number> = {};
 
@@ -108,13 +136,22 @@ export const frankfurterApi = {
         date: new Date().toISOString().split('T')[0],
         rates: calculatedRates,
         cachedAt: Date.now(),
+        source: 'fallback',
       };
     }
   },
 
-  async getHistoricalRates(from: string, to: string, days: 7 | 30): Promise<HistoricalRate[]> {
-    if (from === to) {
-      return Array.from({ length: days }).map((_, i) => {
+  async getHistoricalRates(
+    from: string,
+    to: string,
+    days: 7 | 30 | 90,
+    signal?: AbortSignal
+  ): Promise<HistoricalRatesResult> {
+    const fromCode = from.toUpperCase();
+    const toCode = to.toUpperCase();
+
+    if (fromCode === toCode) {
+      const points = Array.from({ length: days }).map((_, i) => {
         const d = new Date();
         d.setDate(d.getDate() - (days - 1 - i));
         return {
@@ -122,6 +159,12 @@ export const frankfurterApi = {
           rate: 1.0,
         };
       });
+      return { points, isFallback: false };
+    }
+
+    const cached = cacheService.getHistoricalRates(fromCode, toCode, days);
+    if (cached && cached.length > 0) {
+      return { points: cached, isFallback: false };
     }
 
     const endDate = new Date();
@@ -132,41 +175,39 @@ export const frankfurterApi = {
     const endStr = endDate.toISOString().split('T')[0];
 
     try {
-      const res = await fetch(`${BASE_URL}/${startStr}..${endStr}?from=${from}&to=${to}`);
+      const res = await fetch(`${BASE_URL}/${startStr}..${endStr}?from=${fromCode}&to=${toCode}`, {
+        signal,
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
 
       const ratesMap: Record<string, Record<string, number>> = data.rates || {};
-      const result: HistoricalRate[] = Object.entries(ratesMap).map(([dateStr, ratesObj]) => ({
-        date: dateStr,
-        rate: ratesObj[to] || 1.0,
-      }));
+      const points: HistoricalRate[] = Object.entries(ratesMap)
+        .filter(([, ratesObj]) => typeof ratesObj[toCode] === 'number')
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([dateStr, ratesObj]) => ({
+          date: dateStr,
+          rate: ratesObj[toCode],
+        }));
 
-      return result;
-    } catch (err) {
-      console.warn('Failed to fetch historical rates, generating fallback series:', err);
-      // Generate realistic dynamic trend curve for visualization fallback
-      const latest = await this.getLatestRates(from);
-      const currentRate = latest.rates[to] || 1.0;
-
-      const points: HistoricalRate[] = [];
-      const volatility = 0.008;
-
-      let tempRate = currentRate * (1 - (Math.random() * 0.03 - 0.015));
-
-      for (let i = days; i >= 0; i--) {
-        const d = new Date();
-        d.setDate(d.getDate() - i);
-        const change = (Math.random() - 0.48) * volatility * tempRate;
-        tempRate = Math.max(0.0001, tempRate + change);
-
-        points.push({
-          date: d.toISOString().split('T')[0],
-          rate: Number(tempRate.toFixed(4)),
-        });
+      if (points.length === 0) {
+        return {
+          points: [],
+          isFallback: true,
+          error: `No historical data available for ${fromCode}/${toCode}.`,
+        };
       }
 
-      return points;
+      cacheService.setHistoricalRates(fromCode, toCode, days, points);
+      return { points, isFallback: false };
+    } catch (err) {
+      if ((err as Error).name === 'AbortError') throw err;
+      console.warn('Failed to fetch historical rates:', err);
+      return {
+        points: [],
+        isFallback: true,
+        error: 'Unable to load historical rates right now. Check your connection and retry.',
+      };
     }
   },
 };
