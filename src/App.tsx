@@ -1,18 +1,14 @@
 import { useState, useEffect, useCallback } from 'react';
 import { ThemeProvider } from './context/ThemeContext';
-import { AuthProvider } from './context/AuthContext';
 import { Header } from './components/Header';
 import { CurrencyConverter } from './components/CurrencyConverter';
 import { PopularRates } from './components/PopularRates';
 import { HistoricalChart } from './components/HistoricalChart';
 import { FavoritesPanel } from './components/FavoritesPanel';
 import { HistoryPanel } from './components/HistoryPanel';
-import { Disclaimer } from './components/Disclaimer';
-import { AuthModal } from './components/AuthModal';
 import { Toast } from './components/Toast';
 import type { Currency, ConversionRecord, ExchangeRatesData } from './types/currency';
 import { frankfurterApi } from './services/frankfurterApi';
-import { Globe2 } from 'lucide-react';
 
 const DEFAULT_FAVORITES = ['USD', 'EUR', 'GBP', 'INR', 'JPY', 'CHF'];
 
@@ -56,7 +52,6 @@ function CurrencyConverterApp() {
     localStorage.setItem('fx_history', JSON.stringify(history));
   }, [history]);
 
-  // Load supported currencies on startup
   useEffect(() => {
     const controller = new AbortController();
     frankfurterApi
@@ -70,7 +65,6 @@ function CurrencyConverterApp() {
     return () => controller.abort();
   }, []);
 
-  // Single source of truth for exchange rates shared across Converter, PopularRates, and Favorites
   const loadRates = useCallback(
     async (forceRefresh = false, signal?: AbortSignal) => {
       setRatesLoading(true);
@@ -81,7 +75,7 @@ function CurrencyConverterApp() {
           showToast(
             data.source === 'fallback'
               ? 'Offline — using fallback rates'
-              : 'Rates refreshed successfully',
+              : 'Rates refreshed',
             data.source === 'fallback' ? 'info' : 'success'
           );
         }
@@ -105,10 +99,10 @@ function CurrencyConverterApp() {
   const handleToggleFavorite = (code: string) => {
     setFavorites((prev) => {
       if (prev.includes(code)) {
-        showToast(`Removed ${code} from favorites`, 'info');
+        showToast(`Removed ${code} from watchlist`, 'info');
         return prev.filter((c) => c !== code);
       }
-      showToast(`Pinned ${code} to favorites`, 'success');
+      showToast(`Pinned ${code} to watchlist`, 'success');
       return [...prev, code];
     });
   };
@@ -146,11 +140,11 @@ function CurrencyConverterApp() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 selection:bg-indigo-500 selection:text-white transition-colors duration-300">
-      <Header />
+    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-[#090d16] text-slate-900 dark:text-slate-100 transition-colors duration-200">
+      <Header rateDate={latestRates?.date} rateSource={latestRates?.source} />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-        <section className="animate-in fade-in slide-in-from-bottom-3 duration-300">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+        <section>
           <CurrencyConverter
             currencies={currencies}
             amount={amount}
@@ -170,10 +164,10 @@ function CurrencyConverterApp() {
         </section>
 
         <section>
-          <Disclaimer />
+          <HistoricalChart fromCurrency={fromCurrency} toCurrency={toCurrency} />
         </section>
 
-        <section className="animate-in fade-in slide-in-from-bottom-4 duration-400">
+        <section>
           <PopularRates
             baseCurrency={fromCurrency}
             rates={latestRates?.rates || {}}
@@ -184,11 +178,7 @@ function CurrencyConverterApp() {
           />
         </section>
 
-        <section className="animate-in fade-in slide-in-from-bottom-5 duration-500">
-          <HistoricalChart fromCurrency={fromCurrency} toCurrency={toCurrency} />
-        </section>
-
-        <section className="grid grid-cols-1 lg:grid-cols-2 gap-8 animate-in fade-in slide-in-from-bottom-6 duration-600">
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <FavoritesPanel
             baseCurrency={fromCurrency}
             favorites={favorites}
@@ -209,22 +199,14 @@ function CurrencyConverterApp() {
         </section>
       </main>
 
-      <footer className="mt-12 border-t border-slate-200/80 dark:border-slate-800 bg-white/50 dark:bg-slate-900/50 backdrop-blur-md py-8">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
-          <div className="flex items-center gap-2">
-            <Globe2 className="w-4 h-4 text-indigo-500" />
-            <span>CurrencyFX © 2026 • Powered by Frankfurter API</span>
-          </div>
-
-          <div className="flex items-center gap-6">
-            <span>24-Hour Rate Cache</span>
-            <span>Local Storage Persistence</span>
-            <span>Keyboard Accessible</span>
-          </div>
+      <footer className="mt-8 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d1320] py-5">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <span>
+            CurrencyFX • Reference rates published daily by the European Central Bank via Frankfurter API
+          </span>
+          <span>24h local rate cache • Informational use only</span>
         </div>
       </footer>
-
-      <AuthModal />
 
       {toast && (
         <Toast
@@ -240,9 +222,7 @@ function CurrencyConverterApp() {
 export default function App() {
   return (
     <ThemeProvider>
-      <AuthProvider>
-        <CurrencyConverterApp />
-      </AuthProvider>
+      <CurrencyConverterApp />
     </ThemeProvider>
   );
 }
